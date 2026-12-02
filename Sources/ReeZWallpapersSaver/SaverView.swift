@@ -18,6 +18,13 @@ final class SaverView: ScreenSaverView {
     private var content: WallpaperContent?
     private var stopObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
+    private var sleepObservers: [NSObjectProtocol] = []
+    /// Monitore im Ruhezustand: niemand sieht etwas, also nicht zeichnen. Die Ansicht schaltet die
+    /// Verdeckungserkennung von WebKit ab (siehe WebWallpaperView), deshalb hält sich die Seite nicht von selbst an.
+    private var screensAsleep = false
+    /// macOS hat stopAnimation gerufen (und seitdem kein startAnimation). Bewusst nicht „läuft erst ab
+    /// startAnimation“: bleibt der Aufruf aus, soll das Wallpaper trotzdem laufen statt stehen.
+    private var stopped = false
     /// Monitor und Wallpaper, die diese Ansicht gerade zeigt.
     private var shownDisplay: String?
     private var shownWallpaper: Wallpaper?
@@ -48,6 +55,40 @@ final class SaverView: ScreenSaverView {
             self?.content = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { exit(0) }
         }
+        let workspace = NSWorkspace.shared.notificationCenter
+        sleepObservers = [
+            workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.screensAsleep = true
+                self?.applyPause(reason: "Monitore schlafen")
+            },
+            workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.screensAsleep = false
+                self?.applyPause(reason: "Monitore wach")
+            },
+        ]
+    }
+
+    deinit {
+        sleepObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+    }
+
+    override func startAnimation() {
+        super.startAnimation()
+        stopped = false
+        applyPause(reason: "startAnimation")
+    }
+
+    override func stopAnimation() {
+        super.stopAnimation()
+        stopped = true
+        applyPause(reason: "stopAnimation")
+    }
+
+    /// Hält das Wallpaper an, solange die Monitore schlafen oder macOS die Animation angehalten hat.
+    private func applyPause(reason: String) {
+        let paused = screensAsleep || stopped
+        saverLog.notice("\(reason, privacy: .public): \(paused ? "pausiert" : "läuft", privacy: .public)")
+        content?.setPaused(paused)
     }
 
     override func viewDidMoveToWindow() {
@@ -192,6 +233,7 @@ final class SaverView: ScreenSaverView {
         view.autoresizingMask = [.width, .height]
         addSubview(view)
         content = view
+        if screensAsleep || stopped { view.setPaused(true) }
     }
 
     private func showNote(_ text: String) {

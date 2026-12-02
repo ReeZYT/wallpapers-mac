@@ -77,7 +77,9 @@ Unterstützt werden die Typen `web` und `video` aus `project.json`. Szenen und P
   Monitor (gemerkt über die Display-UUID).
 - **Web-Wallpaper** laufen in einer `WKWebView` und werden über das eigene Schema `reezwp://<wallpaper>/…` aus dem
   Projektordner ausgeliefert (`ProjectSchemeHandler.swift`), nicht über `file://` und ohne lokalen Server.
-- **Video-Wallpaper** spielt `AVPlayerLooper` nahtlos, stumm und bildfüllend.
+- **Video-Wallpaper** spielt `AVPlayerLooper` nahtlos, stumm und bildfüllend. Zeigen mehrere Monitore dasselbe Video,
+  teilen sie sich einen Player (`SharedVideoPlayback`, je Ansicht nur ein eigener `AVPlayerLayer`): decodiert wird
+  einmal, er läuft, solange eine der Ansichten nicht pausiert ist.
 - **Schnittstelle von Wallpaper Engine** (`WebWallpaperView.swift`, Skript `bridge`): Nach dem Laden gehen alle
   Einstellungen aus `project.json` mit ihren Standardwerten an `wallpaperPropertyListener.applyUserProperties`, die
   Bildraten-Grenze an `applyGeneralProperties`, Pausen an `setPaused`. Die Medien-Listener
@@ -152,6 +154,9 @@ Deshalb liegt in der App ein Bildschirmschoner (`Sources/ReeZWallpapersSaver`, B
   ohne „Sofort“ oder ohne eingerichteten Bildschirmschoner die echte Sperre aus (`SACLockScreenImmediate`, intern).
 - Die Touch-ID-Taste lässt sich nicht abfangen; dort zeigt macOS immer seinen Sperrbildschirm.
 - Solange der Bildschirmschoner läuft, ruhen die Fenster der App.
+- Der Bildschirmschoner schaltet die Verdeckungserkennung von WebKit ab, die Seite hielte also nie von selbst an. Er
+  pausiert deshalb selbst, wenn die Monitore schlafen (`screensDidSleep`/`screensDidWake`) und zwischen `stopAnimation`
+  und `startAnimation`; jede Umschaltung steht im Protokoll („Monitore schlafen: pausiert“).
 - Der Bildschirmschoner läuft in der Sandbox von macOS (`legacyScreenSaver`), darf aber die ganze Platte lesen. Er
   liest `saver.json` (Auswahl je Monitor, Pfade; die App schreibt sie bei jeder Änderung) und die Projektordner direkt
   aus `~/Library/Application Support/ReeZ Wallpapers`. Seine Ansichten sind dieselben wie in der App: die gemeinsamen
